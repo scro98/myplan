@@ -92,7 +92,7 @@ const normTime=t=>{const m=/^(\d{1,2}):?(\d{2})$/.exec((t||'').trim());if(!m)ret
 const tags=t=>[...new Set((t.match(/(?:^|\s)#([\p{L}\d_-]+)/gu)||[]).map(x=>x.trim().slice(1).toLowerCase()))];
 
 /* ---------- state ---------- */
-const def=()=>({template:TEMPLATE,weeks:{},entries:[],gratitude:{},goalsDone:{},advDone:{},settings:{alarmMin:30}});
+const def=()=>({template:TEMPLATE,weeks:{},entries:[],gratitude:{},goalsDone:{},advDone:{},settings:{alarmMin:30},ext:[],extAt:null});
 function load(){try{const j=JSON.parse(localStorage.getItem(KEY));if(j&&typeof j==='object'){const d=def();return Object.assign(d,j,{settings:Object.assign(d.settings,j.settings||{})})}}catch(e){}return def()}
 let S=load();
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){alert('Could not save: storage is full or blocked.')}};
@@ -142,6 +142,27 @@ async function shareFile(name,text,type){
  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type}));a.download=name;document.body.appendChild(a);a.click();a.remove();
 }
 
+
+/* ---------- external calendar events (read-only copy sent by Shortcuts) ---------- */
+const extOf=date=>(S.ext||[]).filter(e=>e.date===date);
+const taskCard=(t,edit)=>`<div class="card">${chk(t.done,'toggle',`data-id="${esc(t.id)}"`)}<div class="grow"${edit?` data-act="edit" data-id="${esc(t.id)}"`:''}><div class="${t.done?'done':''}">${esc(t.title)}</div><div class="sub">${t.time} · ${t.duration} min</div></div></div>`;
+const extCard=e=>`<div class="card" style="background:#EEF2F6"><span style="width:24px;text-align:center;flex:none">🗓</span><div class="grow"><div>${esc(e.title)}</div><div class="sub">${esc(e.start)}${e.end?'–'+esc(e.end):''} · from your calendar</div></div></div>`;
+function itemsHtml(date,tasks,week){
+ const it=[...tasks.map(t=>({k:'t',time:t.time,t})),...extOf(date).map(e=>({k:'e',time:e.start,e}))].sort((a,b)=>a.time.localeCompare(b.time));
+ if(!it.length)return `<div class="sub">${week?'Rest day':'Nothing planned.'}</div>`;
+ return it.map(x=>x.k==='t'?taskCard(x.t,week):extCard(x.e)).join('');
+}
+// Lines: YYYY-MM-DD|HH:MM|HH:MM|Title   (one per event)
+function parseExt(text){
+ const out=[];
+ for(const line of text.split(/\r?\n/)){const m=/^\s*(\d{4}-\d{2}-\d{2})\s*\|\s*(\d{1,2}:\d{2})\s*\|\s*(\d{1,2}:\d{2})?\s*\|\s*(.+?)\s*$/.exec(line);
+  if(m)out.push({date:m[1],start:normTime(m[2])||m[2],end:m[3]?(normTime(m[3])||m[3]):'',title:m[4]})}
+ return out;
+}
+function importExt(text){
+ const ev=parseExt(text);if(!ev.length)return alert('No calendar events found. Each line must look like 2027-01-12|18:30|19:30|Dentist');
+ const today=ymd(new Date());S.ext=(S.ext||[]).filter(e=>e.date<today).concat(ev.filter(e=>e.date>=today));S.extAt=Date.now();save();render();alert(`Loaded ${ev.length} calendar events.`);
+}
 /* ---------- views ---------- */
 const chk=(on,act,attrs)=>`<button class="chk ${on?'on':''}" data-act="${act}" ${attrs}>${on?'✓':''}</button>`;
 const chip=(label,on,act,attrs)=>`<button class="chip ${on?'on':''}" data-act="${act}" ${attrs||''}>${esc(label)}</button>`;
@@ -151,8 +172,8 @@ function vWeek(){
  let h=`<div class="row"><button class="arrow" data-act="wprev">‹</button><div style="text-align:center"><h1>${fShort(ui.mon)} – ${fShort(addD(ui.mon,6))}</h1><div class="sub">${dn}/${w.tasks.length} done</div></div><button class="arrow" data-act="wnext">›</button></div>`;
  for(let i=0;i<7;i++){const date=ymd(addD(ui.mon,i));const ts=w.tasks.filter(t=>t.date===date).sort((a,b)=>a.time.localeCompare(b.time));
   h+=`<div class="row"><h2>${DN[i]} ${pY(date).getDate()}</h2><button class="add" data-act="new" data-date="${date}">＋</button></div>`;
-  if(!ts.length)h+=`<div class="sub">Rest day</div>`;
-  for(const t of ts)h+=`<div class="card">${chk(t.done,'toggle',`data-id="${esc(t.id)}"`)}<div class="grow" data-act="edit" data-id="${esc(t.id)}"><div class="${t.done?'done':''}">${esc(t.title)}</div><div class="sub">${t.time} · ${t.duration} min</div></div></div>`}
+  h+=itemsHtml(date,ts,true);
+  }
  h+=`<h2>This week's habits</h2>`;
  HABITS.forEach((x,i)=>{h+=`<div class="card">${chk(!!w.habits[x],'habit',`data-i="${i}"`)}<div class="grow">${esc(x)}</div></div>`});
  h+=`<button class="btn" data-act="ics">Add this week to Calendar</button><div class="sub" style="margin-top:6px">Opens the share sheet: choose Calendar, then Add All. Re-export after changes; events update instead of duplicating.</div>`;
@@ -164,8 +185,8 @@ function vToday(){
  const ts=getW(key).tasks.filter(t=>t.date===date).sort((a,b)=>a.time.localeCompare(b.time));
  const es=S.entries.filter(e=>e.date===date).sort((a,b)=>b.createdAt-a.createdAt);
  let h=`<div class="row"><button class="arrow" data-act="dprev">‹</button><h1 data-act="dtoday" style="text-align:center">${fLong(ui.day)}</h1><button class="arrow" data-act="dnext">›</button></div><h2>Plan</h2>`;
- if(!ts.length)h+=`<div class="sub">Nothing planned.</div>`;
- for(const t of ts)h+=`<div class="card">${chk(t.done,'toggle',`data-id="${esc(t.id)}"`)}<div class="grow"><div class="${t.done?'done':''}">${esc(t.title)}</div><div class="sub">${t.time} · ${t.duration} min</div></div></div>`;
+ h+=itemsHtml(date,ts,false);
+
  h+=`<h2>What I did / discovered</h2>${chip('Did',ui.kind==='did','kind','data-v="did"')}${chip('Learned',ui.kind==='learned','kind','data-v="learned"')}
  <textarea id="e-text" placeholder="Write it down… (use #tags to find it later)"></textarea><button class="btn" data-act="addEntry">Add to log</button>`;
  for(const e of es)h+=`<div class="card col" style="margin-top:8px"><div class="row"><span class="sub">${e.kind==='learned'?'Learned':e.kind==='did'?'Did':'Note'}</span><button class="add" style="font-size:16px;color:#B3402F" data-act="delEntry" data-id="${esc(e.id)}">Delete</button></div>${e.title?`<b>${esc(e.title)}</b><br>`:''}<span style="white-space:pre-wrap">${esc(e.text)}</span></div>`;
@@ -197,6 +218,7 @@ function vPlan(){
   h+=`<div class="card">${g===TBD?'':chk(!!S.goalsDone[k],'goal',`data-k="${esc(k)}"`)}<div class="grow" style="${g===TBD?'color:var(--sub)':''}">${esc(g)}</div></div>`}}
  h+=`<h2>Adventures (2027)</h2>`+ADV.map(x=>`<div class="card">${chk(!!S.advDone[x],'adv',`data-k="${esc(x)}"`)}<div class="grow">${esc(x)}</div></div>`).join('');
  h+=`<h2>Settings</h2><div class="card col"><b>Calendar alert before each task</b><div style="margin-top:8px">${[0,15,30,60].map(m=>chip(m?m+' min':'None',a===m,'alarm',`data-v="${m}"`)).join('')}</div><div class="sub">Applies the next time you export a week.</div></div>`;
+ h+=`<h2>Calendar events</h2><div class="card col"><div class="sub">${(S.ext||[]).length} events loaded${S.extAt?' · updated '+new Date(S.extAt).toLocaleString('en-GB'):''}. Run your "Send calendar to My Plan" shortcut, then tap below.</div><button class="btn" data-act="extClip">Import from clipboard</button><textarea id="extText" style="margin-top:8px;min-height:60px" placeholder="…or paste the events here"></textarea><button class="btn ghost" data-act="extPaste">Import pasted events</button><button class="btn ghost" data-act="extClear">Remove calendar events</button></div>`;
  h+=`<h2>Backup</h2><button class="btn ghost" data-act="export">Export all my data</button><textarea id="backup" style="margin-top:8px;min-height:60px" placeholder="Paste a backup here to restore it"></textarea><button class="btn ghost" data-act="restoreText">Restore from pasted backup</button><button class="btn ghost" data-act="restoreFile">Restore from a backup file</button>`;
  return h;
 }
@@ -243,6 +265,9 @@ const A={
  q:d=>{ui.q=+d.v;render()},
  goal:d=>{S.goalsDone[d.k]=!S.goalsDone[d.k];save();render()},adv:d=>{S.advDone[d.k]=!S.advDone[d.k];save();render()},
  alarm:d=>{S.settings.alarmMin=+d.v;save();render()},
+ extClip:async()=>{try{importExt(await navigator.clipboard.readText())}catch(e){alert('Could not read the clipboard. Paste the events in the box instead.')}},
+ extPaste:()=>importExt($('extText').value),
+ extClear:()=>{if(confirm('Remove the calendar events from this app? (Your calendar is not touched.)')){S.ext=[];S.extAt=null;save();render()}},
  export:()=>shareFile(`my-plan-backup-${ymd(new Date())}.json`,JSON.stringify(S),'application/json'),
  restoreText:()=>restore($('backup').value),restoreFile:()=>$('resFile').click(),
 };
