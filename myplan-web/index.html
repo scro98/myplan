@@ -40,12 +40,23 @@ textarea{min-height:80px}
 .add{border:0;background:none;color:var(--acc);font-size:24px}
 #modal{position:fixed;inset:0;background:#0006;display:flex;align-items:flex-end;z-index:5}
 #modal>div{background:var(--bg);width:100%;padding:16px 16px calc(16px + env(safe-area-inset-bottom));border-radius:18px 18px 0 0}
+.seg{display:flex;gap:6px;margin:10px 0}
+.seg .chip{flex:1;text-align:center;margin:0;padding:9px 0;font-size:14px}
+.ntext{white-space:pre-wrap;line-height:1.5;font-size:15px}
+.badge{display:inline-block;font-size:11px;background:var(--soft);color:var(--acc);border-radius:8px;padding:1px 7px;margin-left:6px;font-weight:600}
+.badge.w{background:#F6E7D8;color:#9A5B1E}
+.snip{color:var(--sub);font-size:13px;margin-top:2px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.back{border:0;background:none;color:var(--acc);font-size:16px;font-weight:600;padding:0;margin-bottom:8px}
+.big{min-height:55vh}
+select{width:100%;font:inherit;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px;margin-bottom:8px;color:var(--ink)}
+.lbl{font-size:12px;color:var(--sub);margin:2px 0 3px}
 </style>
 </head>
 <body>
 <div id="app"><div id="main"></div>
 <nav id="nav"></nav></div>
 <div id="modalRoot"></div>
+<script src="data.js"></script>
 <input type="file" id="impFile" accept=".md,.txt,.json,text/*,application/json" hidden>
 <input type="file" id="resFile" accept=".json,application/json" hidden>
 <script>
@@ -92,15 +103,18 @@ const normTime=t=>{const m=/^(\d{1,2}):?(\d{2})$/.exec((t||'').trim());if(!m)ret
 const tags=t=>[...new Set((t.match(/(?:^|\s)#([\p{L}\d_-]+)/gu)||[]).map(x=>x.trim().slice(1).toLowerCase()))];
 
 /* ---------- state ---------- */
-const def=()=>({template:TEMPLATE,weeks:{},entries:[],gratitude:{},goalsDone:{},advDone:{},settings:{alarmMin:30},ext:[],extAt:null});
+const def=()=>({know:null,books:null,seedV:0,template:TEMPLATE,weeks:{},entries:[],gratitude:{},goalsDone:{},advDone:{},settings:{alarmMin:30},ext:[],extAt:null});
 function load(){try{const j=JSON.parse(localStorage.getItem(KEY));if(j&&typeof j==='object'){const d=def();return Object.assign(d,j,{settings:Object.assign(d.settings,j.settings||{})})}}catch(e){}return def()}
 let S=load();
+const clone=o=>JSON.parse(JSON.stringify(o));
+function ensureSeed(){const D=window.SEED;if(!D)return;if(!Array.isArray(S.know)||!Array.isArray(S.books)){S.know=clone(D.knowledge);S.books=clone(D.books);S.seedV=D.v;save()}}
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){alert('Could not save: storage is full or blocked.')}};
+ensureSeed();
 function build(key){const m=pY(key);return{tasks:S.template.map((t,i)=>({id:`${key}-t${i}`,date:ymd(addD(m,t.day)),title:t.title,time:t.time,duration:t.duration,done:false})),habits:{}}}
 const getW=key=>S.weeks[key]||build(key);          // read only
 const W=key=>S.weeks[key]||(S.weeks[key]=build(key)); // materialize before editing
 
-const ui={tab:'today',mon:monOf(new Date()),day:new Date(),q:Math.floor(new Date().getMonth()/3)+1,kind:'did',filter:'all',search:'',imp:false,modal:null};
+const ui={tab:'today',mon:monOf(new Date()),day:new Date(),q:Math.floor(new Date().getMonth()/3)+1,kind:'did',filter:'all',search:'',imp:false,modal:null,nsec:'know',ntopic:'',nq:'',nview:null};
 if(location.hash==='#week')ui.tab='week';
 
 /* ---------- notes importer ---------- */
@@ -229,10 +243,46 @@ function vModal(){
  <div style="display:flex;gap:8px"><input id="m-time" placeholder="HH:MM" value="${esc(m.time)}"><input id="m-dur" inputmode="numeric" placeholder="Minutes" value="${esc(m.duration)}"></div>
  <button class="btn" data-act="saveTask">Save</button>${m.isNew?'':'<button class="btn ghost" data-act="delTask">Delete</button>'}<button class="btn ghost" data-act="closeModal">Cancel</button></div></div>`;
 }
-const TABS=[['week','Week','📅'],['today','Today','✅'],['library','Library','📚'],['plan','Plan','🎯']];
+
+/* ---------- notes: knowledge + books (all editable) ---------- */
+const TOPIC_ORDER=['History','Geography','Cinema','Sport','Art & Culture','Art History','Science & Tech','Environment & Circular Economy','Economics & Finance','Philosophy','People','Companies & Curiosities','Italian Politics & Mafia','Feminism & Society','Films & Documentaries','Reading List','Key Dates','Logic & Puzzles'];
+const topicsNow=()=>{const c={};for(const k of S.know||[])c[k.topic]=(c[k.topic]||0)+1;const ord=TOPIC_ORDER.filter(t=>c[t]).concat(Object.keys(c).filter(t=>!TOPIC_ORDER.includes(t)).sort());return ord.map(t=>[t,c[t]])};
+const snip=t=>(t||'').replace(/^[•–\-\s]+/gm,'').replace(/\s+/g,' ').slice(0,120);
+const kCard=k=>`<div class="card" data-act="openK" data-id="${esc(k.id)}"><div class="grow"><b>${esc(k.title)}</b>${k.src==='hub'?'<span class="badge">Hub</span>':''}${k.sub?`<div class="sub">${esc(k.sub)}</div>`:''}<div class="snip">${esc(snip(k.text))}</div></div><span class="sub">›</span></div>`;
+function kItems(){const n=ui.nq.trim().toLowerCase();let it=S.know||[];
+ if(n)it=it.filter(k=>(k.title+' '+k.sub+' '+k.text+' '+k.topic).toLowerCase().includes(n));
+ else if(ui.ntopic)it=it.filter(k=>k.topic===ui.ntopic);
+ return it}
+function vKList(){const it=kItems();const n=ui.nq.trim();
+ if(!n&&!ui.ntopic)return `<div class="sub" style="margin:8px 0">Choose a topic above, or search.</div>`;
+ return `<h2>${it.length} notes${n?' found':' · '+esc(ui.ntopic)}</h2>`+(it.length?it.map(kCard).join(''):'<div class="sub">Nothing found.</div>')}
+function vBooks(){
+ const bs=S.books||[];const ys=[...new Set(bs.map(b=>b.year).filter(Boolean).concat(['2027']))].sort().reverse();
+ let h=`<div class="sub" style="margin:8px 0">${bs.length} books · tap one to read or edit its notes</div>`;
+ const row=b=>`<div class="card" data-act="openB" data-id="${esc(b.id)}"><div class="grow"><b>${esc(b.title)}</b>${b.text?'<span class="badge">notes</span>':''}${/unfinished/.test(b.tag||'')?'<span class="badge w">not finished</span>':''}${/unsure/.test(b.tag||'')?'<span class="badge w">?</span>':''}${b.author?`<div class="sub">${esc(b.author)}</div>`:''}</div><span class="sub">›</span></div>`;
+ for(const y of ys){const l=bs.filter(b=>b.year===y);h+=`<div class="row"><h2>${y} <span class="sub">(${l.length})</span></h2><button class="add" data-act="newB" data-year="${y}">＋</button></div>`+(l.length?l.map(row).join(''):'<div class="sub">Nothing yet.</div>')}
+ const o=bs.filter(b=>!b.year);if(o.length)h+=`<div class="row"><h2>Other books <span class="sub">(${o.length})</span></h2><button class="add" data-act="newB" data-year="">＋</button></div>`+o.map(row).join('');
+ return h}
+function vNotes(){
+ const v=ui.nview;
+ if(v){return v.t==='k'?vKEdit(v):vBEdit(v)}
+ let h=`<h1>Notes</h1><div class="seg">${chip('Knowledge',ui.nsec==='know','nsec','data-v="know"')}${chip('Books I read',ui.nsec==='books','nsec','data-v="books"')}</div>`;
+ if(ui.nsec==='books')h+=vBooks();
+ else{h+=`<input id="nsearch" placeholder="Search all notes…" value="${esc(ui.nq)}"><div>${chip('All topics',!ui.ntopic,'ntopic','data-v=""')}${topicsNow().map(([t,c])=>chip(`${t} · ${c}`,ui.ntopic===t,'ntopic',`data-v="${esc(t)}"`)).join('')}</div><button class="btn ghost" data-act="newK">＋ New note${ui.ntopic?' in '+esc(ui.ntopic):''}</button><div id="nList">${vKList()}</div>`}
+ h+=`<button class="btn ghost" style="margin-top:18px" data-act="restoreMissing">Restore deleted original notes</button>`;
+ return h}
+function vKEdit(v){const k=v.rec;
+ if(!v.edit)return `<button class="back" data-act="nback">‹ Back</button><h1>${esc(k.title)}</h1><div class="sub">${esc([k.topic,k.sub].filter(Boolean).join(' · '))}</div><div class="ntext" style="margin-top:12px">${esc(k.text)||'<span class="sub">(empty)</span>'}</div><button class="btn" data-act="nedit">Edit</button>`;
+ return `<button class="back" data-act="nback">‹ Cancel</button><div class="lbl">Title</div><input id="ed-title" value="${esc(k.title)}"><div class="lbl">Topic</div><input id="ed-topic" list="tl" value="${esc(k.topic)}"><datalist id="tl">${topicsNow().map(([t])=>`<option value="${esc(t)}">`).join('')}</datalist><div class="lbl">Subtitle (optional)</div><input id="ed-sub" value="${esc(k.sub)}"><div class="lbl">Notes</div><textarea id="ed-text" class="big">${esc(k.text)}</textarea><button class="btn" data-act="saveK">Save</button>${v.isNew?'':'<button class="btn ghost" data-act="delK">Delete this note</button>'}${(!v.isNew&&seedK(k.id))?'<button class="btn ghost" data-act="resetK">Reset to the original text</button>':''}`}
+const seedK=id=>window.SEED&&window.SEED.knowledge.find(x=>x.id===id);
+const seedB=id=>window.SEED&&window.SEED.books.find(x=>x.id===id);
+function vBEdit(v){const b=v.rec;
+ if(!v.edit)return `<button class="back" data-act="nback">‹ Back</button><h1>${esc(b.title)}</h1><div class="sub">${esc([b.author,b.year||'no year',/unfinished/.test(b.tag||'')?'not finished':''].filter(Boolean).join(' · '))}</div><div class="ntext" style="margin-top:12px">${esc(b.text)||'<span class="sub">No notes yet. Tap Edit to add some.</span>'}</div><button class="btn" data-act="nedit">Edit</button>`;
+ return `<button class="back" data-act="nback">‹ Cancel</button><div class="lbl">Title</div><input id="ed-title" value="${esc(b.title)}"><div class="lbl">Author</div><input id="ed-author" value="${esc(b.author)}"><div class="lbl">Year read (empty = other books)</div><input id="ed-year" inputmode="numeric" value="${esc(b.year)}"><div>${chip('Not finished',/unfinished/.test(b.tag||''),'btag','')}</div><div class="lbl">Notes</div><textarea id="ed-text" class="big">${esc(b.text)}</textarea><button class="btn" data-act="saveB">Save</button>${v.isNew?'':'<button class="btn ghost" data-act="delB">Delete this book</button>'}${(!v.isNew&&seedB(b.id))?'<button class="btn ghost" data-act="resetB">Reset to the original notes</button>':''}`}
+const TABS=[['week','Week','📅'],['today','Today','✅'],['library','Library','📚'],['notes','Notes','📖'],['plan','Plan','🎯']];
 function render(){
  const main=$('main'),top=main.scrollTop;
- main.innerHTML={week:vWeek,today:vToday,library:vLib,plan:vPlan}[ui.tab]();
+ main.innerHTML={week:vWeek,today:vToday,library:vLib,notes:vNotes,plan:vPlan}[ui.tab]();
  $('nav').innerHTML=TABS.map(([k,l,i])=>`<button class="${ui.tab===k?'on':''}" data-act="tab" data-v="${k}"><span>${i}</span>${l}</button>`).join('');
  $('modalRoot').innerHTML=vModal();
  main.scrollTop=top;
@@ -240,8 +290,32 @@ function render(){
 
 /* ---------- actions ---------- */
 function readModal(){const m=ui.modal;if(!m||!$('m-title'))return;m.title=$('m-title').value;m.time=$('m-time').value;m.duration=$('m-dur').value}
+const rd=()=>{const v=ui.nview;if(!v||!v.edit||!$('ed-title'))return;const r=v.rec;r.title=$('ed-title').value;if(v.t==='k'){r.topic=$('ed-topic').value;r.sub=$('ed-sub').value}else{r.author=$('ed-author').value;r.year=$('ed-year').value}r.text=$('ed-text').value};
 const A={
- tab:d=>{ui.tab=d.v;render();$('main').scrollTop=0},
+ tab:d=>{ui.tab=d.v;ui.nview=null;render();$('main').scrollTop=0},
+ nsec:d=>{ui.nsec=d.v;ui.nview=null;render();$('main').scrollTop=0},
+ ntopic:d=>{ui.ntopic=d.v;ui.nq='';render()},
+ openK:d=>{const k=S.know.find(x=>x.id===d.id);if(k){ui.nview={t:'k',rec:k,edit:false};render();$('main').scrollTop=0}},
+ openB:d=>{const b=S.books.find(x=>x.id===d.id);if(b){ui.nview={t:'b',rec:b,edit:false};render();$('main').scrollTop=0}},
+ newK:()=>{ui.nview={t:'k',rec:{id:'u'+uid(),topic:ui.ntopic||'My notes',title:'',sub:'',text:'',src:'mine'},edit:true,isNew:true};render();$('main').scrollTop=0},
+ newB:d=>{ui.nview={t:'b',rec:{id:'u'+uid(),year:d.year||'',title:'',author:'',tag:'',text:''},edit:true,isNew:true};render();$('main').scrollTop=0},
+ nedit:()=>{ui.nview.edit=true;render();$('main').scrollTop=0},
+ nback:()=>{ui.nview=null;render()},
+ btag:()=>{const r=ui.nview.rec;r.tag=/unfinished/.test(r.tag||'')?(r.tag||'').replace('unfinished','').trim():((r.tag||'')+' unfinished').trim();rd();render()},
+ saveK:()=>{const v=ui.nview,r=v.rec;const t=$('ed-title').value.trim();if(!t)return alert('Please add a title.');
+  r.title=t;r.topic=$('ed-topic').value.trim()||'My notes';r.sub=$('ed-sub').value.trim();r.text=$('ed-text').value.replace(/\s+$/,'');
+  if(v.isNew)S.know.unshift(r);save();ui.nview={t:'k',rec:r,edit:false};render();$('main').scrollTop=0},
+ saveB:()=>{const v=ui.nview,r=v.rec;const t=$('ed-title').value.trim();if(!t)return alert('Please add a title.');
+  const y=$('ed-year').value.trim();if(y&&!/^\d{4}$/.test(y))return alert('Year should look like 2026, or be empty.');
+  r.title=t;r.author=$('ed-author').value.trim();r.year=y;r.text=$('ed-text').value.replace(/\s+$/,'');
+  if(v.isNew)S.books.push(r);save();ui.nview={t:'b',rec:r,edit:false};render();$('main').scrollTop=0},
+ delK:()=>{if(!confirm('Delete this note?'))return;const id=ui.nview.rec.id;S.know=S.know.filter(x=>x.id!==id);save();ui.nview=null;render()},
+ delB:()=>{if(!confirm('Delete this book and its notes?'))return;const id=ui.nview.rec.id;S.books=S.books.filter(x=>x.id!==id);save();ui.nview=null;render()},
+ resetK:()=>{if(!confirm('Replace your edits with the original text?'))return;const o=seedK(ui.nview.rec.id);const i=S.know.findIndex(x=>x.id===o.id);const c=clone(o);S.know[i]=c;save();ui.nview={t:'k',rec:c,edit:false};render()},
+ resetB:()=>{if(!confirm('Replace your edits with the original notes?'))return;const o=seedB(ui.nview.rec.id);const i=S.books.findIndex(x=>x.id===o.id);const c=clone(o);S.books[i]=c;save();ui.nview={t:'b',rec:c,edit:false};render()},
+ restoreMissing:()=>{const D=window.SEED;if(!D)return;const hk=new Set(S.know.map(x=>x.id)),hb=new Set(S.books.map(x=>x.id));
+  const mk=D.knowledge.filter(x=>!hk.has(x.id)),mb=D.books.filter(x=>!hb.has(x.id));S.know.push(...clone(mk));S.books.push(...clone(mb));save();render();alert(`Restored ${mk.length} notes and ${mb.length} books.`)},
+
  wprev:()=>{ui.mon=addD(ui.mon,-7);render()},wnext:()=>{ui.mon=addD(ui.mon,7);render()},
  dprev:()=>{ui.day=addD(ui.day,-1);render()},dnext:()=>{ui.day=addD(ui.day,1);render()},dtoday:()=>{ui.day=new Date();render()},
  toggle:d=>{const key=ui.tab==='today'?ymd(monOf(ui.day)):ymd(ui.mon);const t=W(key).tasks.find(x=>x.id===d.id);if(t){t.done=!t.done;save();render()}},
@@ -271,9 +345,10 @@ const A={
  export:()=>shareFile(`my-plan-backup-${ymd(new Date())}.json`,JSON.stringify(S),'application/json'),
  restoreText:()=>restore($('backup').value),restoreFile:()=>$('resFile').click(),
 };
-function restore(raw){try{const j=JSON.parse(raw);if(!j||!j.weeks||!j.entries)throw 0;if(!confirm('Replace everything in the app with this backup?'))return;const d=def();S=Object.assign(d,j,{settings:Object.assign(d.settings,j.settings||{})});save();render();alert('Restored.')}catch(e){alert('That is not a valid backup.')}}
+function restore(raw){try{const j=JSON.parse(raw);if(!j||!j.weeks||!j.entries)throw 0;if(!confirm('Replace everything in the app with this backup?'))return;const d=def();S=Object.assign(d,j,{settings:Object.assign(d.settings,j.settings||{})});ensureSeed();save();render();alert('Restored.')}catch(e){alert('That is not a valid backup.')}}
 document.addEventListener('click',e=>{const t=e.target.closest('[data-act]');if(t&&A[t.dataset.act])A[t.dataset.act](t.dataset)});
-document.addEventListener('input',e=>{if(e.target.id==='search'){ui.search=e.target.value;$('libList').innerHTML=vLibList()}});
+document.addEventListener('input',e=>{if(e.target.id==='nsearch'){ui.nq=e.target.value;$('nList').innerHTML=vKList();return}
+ if(e.target.id==='search'){ui.search=e.target.value;$('libList').innerHTML=vLibList()}});
 $('impFile').addEventListener('change',async e=>{const f=e.target.files[0];e.target.value='';if(f)doImport(await f.text())});
 $('resFile').addEventListener('change',async e=>{const f=e.target.files[0];e.target.value='';if(f)restore(await f.text())});
 
