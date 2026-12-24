@@ -1,0 +1,260 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="My Plan">
+<meta name="theme-color" content="#F6F5F1">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<title>My Plan</title>
+<style>
+:root{--bg:#F6F5F1;--card:#fff;--ink:#1D2B27;--sub:#6B7773;--acc:#2E7D6B;--soft:#DCEEE9;--line:#E3E1DA}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:16px -apple-system,system-ui,sans-serif}
+#app{display:flex;flex-direction:column;height:100%;padding-top:env(safe-area-inset-top)}
+#main{flex:1;overflow-y:auto;padding:16px 16px 40px;-webkit-overflow-scrolling:touch}
+nav{display:flex;border-top:1px solid var(--line);background:var(--card);padding-bottom:env(safe-area-inset-bottom)}
+nav button{flex:1;border:0;background:none;padding:8px 0;font-size:11px;color:var(--sub)}
+nav button span{display:block;font-size:19px}
+nav button.on{color:var(--acc);font-weight:700}
+h1{font-size:21px;margin:0}h2{font-size:16px;margin:18px 0 8px}
+.sub{color:var(--sub);font-size:13px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px;margin-bottom:8px;display:flex;align-items:center;gap:10px}
+.card.col{display:block}
+.grow{flex:1;min-width:0}
+.row{display:flex;align-items:center;justify-content:space-between}
+.chk{width:24px;height:24px;border-radius:7px;border:2px solid var(--acc);background:none;color:#fff;font-weight:800;flex:none;padding:0}
+.chk.on{background:var(--acc)}
+.done{text-decoration:line-through;color:var(--sub)}
+button.btn{display:block;width:100%;background:var(--acc);color:#fff;border:0;border-radius:10px;padding:11px;font-weight:600;font-size:15px;margin-top:8px}
+button.btn.ghost{background:var(--soft);color:var(--acc)}
+.chip{display:inline-block;border:0;background:var(--soft);color:var(--acc);font-weight:600;font-size:13px;border-radius:16px;padding:6px 12px;margin:0 6px 6px 0}
+.chip.on{background:var(--acc);color:#fff}
+input,textarea{width:100%;font:inherit;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px;margin-bottom:8px;color:var(--ink)}
+textarea{min-height:80px}
+.arrow{border:0;background:none;font-size:26px;color:var(--ink);padding:0 10px}
+.add{border:0;background:none;color:var(--acc);font-size:24px}
+#modal{position:fixed;inset:0;background:#0006;display:flex;align-items:flex-end;z-index:5}
+#modal>div{background:var(--bg);width:100%;padding:16px 16px calc(16px + env(safe-area-inset-bottom));border-radius:18px 18px 0 0}
+</style>
+</head>
+<body>
+<div id="app"><div id="main"></div>
+<nav id="nav"></nav></div>
+<div id="modalRoot"></div>
+<input type="file" id="impFile" accept=".md,.txt,.json,text/*,application/json" hidden>
+<input type="file" id="resFile" accept=".json,application/json" hidden>
+<script>
+'use strict';
+/* ---------- plan data (edit freely) ---------- */
+const TEMPLATE=[
+ {day:0,title:'Climbing + Upper body + Abs',time:'18:30',duration:90},
+ {day:1,title:'Glutes + Swimming',time:'18:30',duration:90},
+ {day:2,title:'Stretching',time:'07:30',duration:30},
+ {day:3,title:'Cycling + Glutes + Abs',time:'07:30',duration:90},
+ {day:3,title:'Cooking date night with Luca',time:'20:00',duration:120},
+ {day:4,title:'Swimming + HIIT',time:'07:30',duration:75},
+ {day:5,title:'Climbing outdoor',time:'09:00',duration:180},
+ {day:6,title:'Cycling outdoor',time:'09:00',duration:180}];
+const HABITS=['Catalan class / own learning','Weekly YouTube (nutrition, investing, anything)','Friends date (1-2)','Call mamma/papà'];
+const TBD='TBD';
+const CATS=[
+ {n:'Stretching',q:{1:['Stretching weekly'],2:['Stretching weekly'],3:['Stretching weekly'],4:['Stretching weekly']}},
+ {n:'Sport – Cycling',q:{1:['Buy bike','2 sessions/week (one with glutes too)'],2:['40km outdoor','2 sessions/week'],3:['50km outdoor','2 sessions/week'],4:['50km outdoor (x2)',TBD]}},
+ {n:'Sport – Climbing',q:{1:['2 sessions/week (one with HIT too)','Start doing 6b+ outdoor'],2:['Start opening 6b+ smoothly'],3:['Start doing 6c'],4:['Incatenate 6c']}},
+ {n:'Sport – Swimming',q:{1:['2 sessions/week (one with HIT too)','300m continuous'],2:['2 sessions/week','600m continuous'],3:['2 sessions/week','900m continuous'],4:[TBD]}},
+ {n:'Mind & Learning',q:{1:['Weekly Catalan class / own learning (enrol in B2 in September?)','Enrol in Leadership Course','Weekly YouTube (nutrition, investing, anything)','One book / 2 months'],2:['Start one cool thing bi-weekly (sewing class, wine sommelier, coffee tasting, painting, piano)','Learn properly one song on piano'],3:['Catalan course B2?'],4:[TBD]}},
+ {n:'Career',q:{1:['Push yourself to always think things through yourself at work','Intervene at least once in every meeting'],2:[TBD],3:[TBD],4:[TBD]}},
+ {n:'Relationships',q:{1:['Cooking-date night Thursday with Luca','1-2 friends dates weekly','Call mamma/papà weekly'],2:[TBD],3:[TBD],4:[TBD]}},
+ {n:'Health & Recovery',q:{1:['Stick to balanced diet (macronutrients plan) – 55kg → 53kg','Finalize 3m plan (app routine: glutes & HIT)','Dry February','Introduce 1 day/month vegan'],2:['Stick to balanced diet (macronutrients plan) – 53kg → 52kg','Stick to 1 day/month vegan','Avoid alcohol >3/week'],3:['Keep weight at 52kg','Avoid alcohol >3/week'],4:[TBD]}},
+ {n:'Finances',q:{1:['€600 per month (excluding January, bike purchase)'],2:['€600 per month'],3:['€600 per month'],4:['€600 per month']}}];
+const ADV=['Cooking class voucher','Weekend Andorra','Les Calanques (Easter)','Bike weekend Costa Brava','Weekend scuba-diving licence, Costa Brava','Días de campo','Yosemite','Picos de Europa','Egypt scuba-diving','India?','C2C Torino','Weekend Morocco?'];
+const QN={1:'Q1 · Jan–Mar',2:'Q2 · Apr–Jun',3:'Q3 · Jul–Sep',4:'Q4 · Oct–Dec'};
+const DN=['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
+
+/* ---------- helpers ---------- */
+const KEY='myplan.v1';
+const pad=n=>String(n).padStart(2,'0');
+const ymd=d=>`${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
+const pY=s=>{const [y,m,d]=s.split('-').map(Number);return new Date(y,m-1,d)};
+const addD=(d,n)=>{const x=new Date(d.getFullYear(),d.getMonth(),d.getDate());x.setDate(x.getDate()+n);return x};
+const monOf=d=>addD(d,-((d.getDay()+6)%7));
+const fShort=d=>d.toLocaleDateString('en-GB',{day:'numeric',month:'short'});
+const fLong=d=>d.toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'long'});
+const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
+const $=id=>document.getElementById(id);
+const normTime=t=>{const m=/^(\d{1,2}):?(\d{2})$/.exec((t||'').trim());if(!m)return null;const h=+m[1],mi=+m[2];return h>23||mi>59?null:`${pad(h)}:${pad(mi)}`};
+const tags=t=>[...new Set((t.match(/(?:^|\s)#([\p{L}\d_-]+)/gu)||[]).map(x=>x.trim().slice(1).toLowerCase()))];
+
+/* ---------- state ---------- */
+const def=()=>({template:TEMPLATE,weeks:{},entries:[],gratitude:{},goalsDone:{},advDone:{},settings:{alarmMin:30}});
+function load(){try{const j=JSON.parse(localStorage.getItem(KEY));if(j&&typeof j==='object'){const d=def();return Object.assign(d,j,{settings:Object.assign(d.settings,j.settings||{})})}}catch(e){}return def()}
+let S=load();
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){alert('Could not save: storage is full or blocked.')}};
+function build(key){const m=pY(key);return{tasks:S.template.map((t,i)=>({id:`${key}-t${i}`,date:ymd(addD(m,t.day)),title:t.title,time:t.time,duration:t.duration,done:false})),habits:{}}}
+const getW=key=>S.weeks[key]||build(key);          // read only
+const W=key=>S.weeks[key]||(S.weeks[key]=build(key)); // materialize before editing
+
+const ui={tab:'today',mon:monOf(new Date()),day:new Date(),q:Math.floor(new Date().getMonth()/3)+1,kind:'did',filter:'all',search:'',imp:false,modal:null};
+if(location.hash==='#week')ui.tab='week';
+
+/* ---------- notes importer ---------- */
+const DATE_RE=/^(\d{4}-\d{2}-\d{2})[\s:–—-]*(.*)$/;
+function mk(date,title,text,tg){const b=(text||'').trim();return{id:uid(),date:date||null,kind:'imported',title:(title||'').trim(),text:b,tags:[...new Set([...(tg||[]),...tags(b)])],createdAt:Date.now()}}
+function parseNotes(raw){
+ const text=raw.replace(/^\uFEFF/,'').trim();if(!text)return[];
+ if(text[0]==='['||text[0]==='{'){try{const j=JSON.parse(text);const a=Array.isArray(j)?j:(j.entries||[]);return a.filter(e=>e&&(e.text||e.title)).map(e=>mk(e.date,e.title,e.text,e.tags))}catch(e){}}
+ const out=[];let cur=null,saw=false;
+ const flush=()=>{if(cur&&(cur.text.trim()||cur.title))out.push(mk(cur.date,cur.title,cur.text))};
+ for(const line of text.split(/\r?\n/)){const h=/^#{1,3}\s+(.*)$/.exec(line);
+  if(h){saw=true;flush();const m=DATE_RE.exec(h[1].trim());cur=m?{date:m[1],title:m[2],text:''}:{date:null,title:h[1].trim(),text:''}}
+  else if(cur)cur.text+=line+'\n'}
+ flush();if(saw)return out;
+ return text.split(/\n{2,}/).map(b=>b.trim()).filter(Boolean).map(b=>{const f=b.split('\n')[0];const m=DATE_RE.exec(f);return m?mk(m[1],m[2]||f,b.slice(f.length)):mk(null,f.slice(0,60),b)});
+}
+const ek=e=>`${e.date||''}|${e.title}|${e.text.length}`;
+function doImport(raw){const p=parseNotes(raw);if(!p.length)return alert('No entries could be read from that text.');
+ const seen=new Set(S.entries.map(ek));const fresh=p.filter(e=>!seen.has(ek(e)));
+ S.entries=[...fresh,...S.entries];save();render();alert(`Imported ${fresh.length} new entries (${p.length-fresh.length} duplicates skipped).`)}
+
+/* ---------- calendar export (.ics) ---------- */
+const icsEsc=s=>String(s).replace(/\\/g,'\\\\').replace(/;/g,'\\;').replace(/,/g,'\\,').replace(/\n/g,'\\n');
+function makeIcs(tasks){
+ const L=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//MyPlan//EN','CALSCALE:GREGORIAN','X-WR-CALNAME:My Plan'];
+ const stamp=new Date().toISOString().replace(/[-:]/g,'').slice(0,15)+'Z';
+ const f=d=>`${d.getFullYear()}${pad(d.getMonth()+1)}${pad(d.getDate())}T${pad(d.getHours())}${pad(d.getMinutes())}00`;
+ const al=S.settings.alarmMin;
+ for(const t of tasks){const d=pY(t.date);const [h,m]=t.time.split(':').map(Number);
+  const st=new Date(d.getFullYear(),d.getMonth(),d.getDate(),h,m);const en=new Date(st.getTime()+t.duration*60000);
+  L.push('BEGIN:VEVENT',`UID:${t.id}@myplan`,`DTSTAMP:${stamp}`,`DTSTART:${f(st)}`,`DTEND:${f(en)}`,`SUMMARY:${icsEsc(t.title)}`);
+  if(al>0)L.push('BEGIN:VALARM','ACTION:DISPLAY',`DESCRIPTION:${icsEsc(t.title)}`,`TRIGGER:-PT${al}M`,'END:VALARM');
+  L.push('END:VEVENT')}
+ L.push('END:VCALENDAR');return L.join('\r\n');
+}
+async function shareFile(name,text,type){
+ const file=new File([text],name,{type});
+ if(navigator.canShare&&navigator.canShare({files:[file]})){try{await navigator.share({files:[file],title:name});return}catch(e){if(e.name==='AbortError')return}}
+ const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type}));a.download=name;document.body.appendChild(a);a.click();a.remove();
+}
+
+/* ---------- views ---------- */
+const chk=(on,act,attrs)=>`<button class="chk ${on?'on':''}" data-act="${act}" ${attrs}>${on?'✓':''}</button>`;
+const chip=(label,on,act,attrs)=>`<button class="chip ${on?'on':''}" data-act="${act}" ${attrs||''}>${esc(label)}</button>`;
+
+function vWeek(){
+ const key=ymd(ui.mon),w=getW(key);const dn=w.tasks.filter(t=>t.done).length;
+ let h=`<div class="row"><button class="arrow" data-act="wprev">‹</button><div style="text-align:center"><h1>${fShort(ui.mon)} – ${fShort(addD(ui.mon,6))}</h1><div class="sub">${dn}/${w.tasks.length} done</div></div><button class="arrow" data-act="wnext">›</button></div>`;
+ for(let i=0;i<7;i++){const date=ymd(addD(ui.mon,i));const ts=w.tasks.filter(t=>t.date===date).sort((a,b)=>a.time.localeCompare(b.time));
+  h+=`<div class="row"><h2>${DN[i]} ${pY(date).getDate()}</h2><button class="add" data-act="new" data-date="${date}">＋</button></div>`;
+  if(!ts.length)h+=`<div class="sub">Rest day</div>`;
+  for(const t of ts)h+=`<div class="card">${chk(t.done,'toggle',`data-id="${esc(t.id)}"`)}<div class="grow" data-act="edit" data-id="${esc(t.id)}"><div class="${t.done?'done':''}">${esc(t.title)}</div><div class="sub">${t.time} · ${t.duration} min</div></div></div>`}
+ h+=`<h2>This week's habits</h2>`;
+ HABITS.forEach((x,i)=>{h+=`<div class="card">${chk(!!w.habits[x],'habit',`data-i="${i}"`)}<div class="grow">${esc(x)}</div></div>`});
+ h+=`<button class="btn" data-act="ics">Add this week to Calendar</button><div class="sub" style="margin-top:6px">Opens the share sheet: choose Calendar, then Add All. Re-export after changes; events update instead of duplicating.</div>`;
+ h+=`<button class="btn ghost" data-act="tpl">Save this week as my template</button>`;
+ return h;
+}
+function vToday(){
+ const date=ymd(ui.day),key=ymd(monOf(ui.day));
+ const ts=getW(key).tasks.filter(t=>t.date===date).sort((a,b)=>a.time.localeCompare(b.time));
+ const es=S.entries.filter(e=>e.date===date).sort((a,b)=>b.createdAt-a.createdAt);
+ let h=`<div class="row"><button class="arrow" data-act="dprev">‹</button><h1 data-act="dtoday" style="text-align:center">${fLong(ui.day)}</h1><button class="arrow" data-act="dnext">›</button></div><h2>Plan</h2>`;
+ if(!ts.length)h+=`<div class="sub">Nothing planned.</div>`;
+ for(const t of ts)h+=`<div class="card">${chk(t.done,'toggle',`data-id="${esc(t.id)}"`)}<div class="grow"><div class="${t.done?'done':''}">${esc(t.title)}</div><div class="sub">${t.time} · ${t.duration} min</div></div></div>`;
+ h+=`<h2>What I did / discovered</h2>${chip('Did',ui.kind==='did','kind','data-v="did"')}${chip('Learned',ui.kind==='learned','kind','data-v="learned"')}
+ <textarea id="e-text" placeholder="Write it down… (use #tags to find it later)"></textarea><button class="btn" data-act="addEntry">Add to log</button>`;
+ for(const e of es)h+=`<div class="card col" style="margin-top:8px"><div class="row"><span class="sub">${e.kind==='learned'?'Learned':e.kind==='did'?'Did':'Note'}</span><button class="add" style="font-size:16px;color:#B3402F" data-act="delEntry" data-id="${esc(e.id)}">Delete</button></div>${e.title?`<b>${esc(e.title)}</b><br>`:''}<span style="white-space:pre-wrap">${esc(e.text)}</span></div>`;
+ h+=`<h2>Gratitude</h2><textarea id="g-text" style="min-height:60px" placeholder="Today I'm grateful for…">${esc(S.gratitude[date]||'')}</textarea><button class="btn ghost" data-act="saveGrat">Save gratitude</button>`;
+ return h;
+}
+const FILTERS=[['all','All'],['did','Did'],['learned','Learned'],['imported','Imported'],['gratitude','Gratitude']];
+function libItems(){
+ const n=ui.search.trim().toLowerCase();let it;
+ if(ui.filter==='gratitude')it=Object.entries(S.gratitude).map(([date,text])=>({id:'g'+date,date,kind:'gratitude',title:'',text,tags:[]})).filter(e=>!n||e.text.toLowerCase().includes(n));
+ else it=S.entries.filter(e=>(ui.filter==='all'||e.kind===ui.filter)&&(!n||(e.title+' '+e.text+' '+e.tags.join(' ')).toLowerCase().includes(n)));
+ return it.sort((a,b)=>(b.date||'').localeCompare(a.date||'')||(b.createdAt||0)-(a.createdAt||0));
+}
+function vLibList(){
+ const it=libItems();
+ return `<h2>${it.length} entries</h2>`+it.map(e=>`<div class="card col"><div class="row"><span class="sub">${esc([e.date,e.kind].filter(Boolean).join(' · '))}</span>${e.kind!=='gratitude'?`<button class="add" style="font-size:16px;color:#B3402F" data-act="delEntry" data-id="${esc(e.id)}">Delete</button>`:''}</div>${e.title?`<b>${esc(e.title)}</b><br>`:''}<span style="white-space:pre-wrap">${esc(e.text)}</span>${e.tags&&e.tags.length?`<div class="sub" style="margin-top:4px">${e.tags.map(t=>'#'+esc(t)).join(' ')}</div>`:''}</div>`).join('');
+}
+function vLib(){
+ let h=`<h1>Library</h1><input id="search" style="margin-top:10px" placeholder="Search notes, #tags…" value="${esc(ui.search)}">`;
+ h+=FILTERS.map(([k,l])=>chip(l,ui.filter===k,'filter',`data-v="${k}"`)).join('');
+ h+=`<button class="btn ghost" data-act="toggleImp">${ui.imp?'Hide import':'Import my notes'}</button>`;
+ if(ui.imp)h+=`<div class="card col" style="margin-top:8px"><div class="sub">Markdown/text with one "## 2026-03-04 Title" heading per entry (date optional), or a JSON list of {date, title, text, tags}. Without headings, each blank-line-separated block becomes an entry.</div><button class="btn" data-act="pickImp">Choose a file</button><textarea id="paste" style="margin-top:10px" placeholder="…or paste text here"></textarea><button class="btn ghost" data-act="impPaste">Import pasted text</button></div>`;
+ return h+`<div id="libList">${vLibList()}</div>`;
+}
+function vPlan(){
+ const q=ui.q,a=S.settings.alarmMin;
+ let h=`<h1>2027 plan</h1><div style="margin-top:10px">${[1,2,3,4].map(n=>chip(QN[n],q===n,'q',`data-v="${n}"`)).join('')}</div>`;
+ for(const c of CATS){h+=`<h2>${esc(c.n)}</h2>`;for(const g of c.q[q]){const k=`${q}|${c.n}|${g}`;
+  h+=`<div class="card">${g===TBD?'':chk(!!S.goalsDone[k],'goal',`data-k="${esc(k)}"`)}<div class="grow" style="${g===TBD?'color:var(--sub)':''}">${esc(g)}</div></div>`}}
+ h+=`<h2>Adventures (2027)</h2>`+ADV.map(x=>`<div class="card">${chk(!!S.advDone[x],'adv',`data-k="${esc(x)}"`)}<div class="grow">${esc(x)}</div></div>`).join('');
+ h+=`<h2>Settings</h2><div class="card col"><b>Calendar alert before each task</b><div style="margin-top:8px">${[0,15,30,60].map(m=>chip(m?m+' min':'None',a===m,'alarm',`data-v="${m}"`)).join('')}</div><div class="sub">Applies the next time you export a week.</div></div>`;
+ h+=`<h2>Backup</h2><button class="btn ghost" data-act="export">Export all my data</button><textarea id="backup" style="margin-top:8px;min-height:60px" placeholder="Paste a backup here to restore it"></textarea><button class="btn ghost" data-act="restoreText">Restore from pasted backup</button><button class="btn ghost" data-act="restoreFile">Restore from a backup file</button>`;
+ return h;
+}
+function vModal(){
+ const m=ui.modal;if(!m)return'';
+ const days=DN.map((n,i)=>{const d=ymd(addD(ui.mon,i));return chip(n,m.date===d,'mday',`data-v="${d}"`)}).join('');
+ return `<div id="modal"><div><h1>${m.isNew?'New task':'Edit task'}</h1><input id="m-title" style="margin-top:10px" placeholder="Title" value="${esc(m.title)}"><div>${days}</div>
+ <div style="display:flex;gap:8px"><input id="m-time" placeholder="HH:MM" value="${esc(m.time)}"><input id="m-dur" inputmode="numeric" placeholder="Minutes" value="${esc(m.duration)}"></div>
+ <button class="btn" data-act="saveTask">Save</button>${m.isNew?'':'<button class="btn ghost" data-act="delTask">Delete</button>'}<button class="btn ghost" data-act="closeModal">Cancel</button></div></div>`;
+}
+const TABS=[['week','Week','📅'],['today','Today','✅'],['library','Library','📚'],['plan','Plan','🎯']];
+function render(){
+ const main=$('main'),top=main.scrollTop;
+ main.innerHTML={week:vWeek,today:vToday,library:vLib,plan:vPlan}[ui.tab]();
+ $('nav').innerHTML=TABS.map(([k,l,i])=>`<button class="${ui.tab===k?'on':''}" data-act="tab" data-v="${k}"><span>${i}</span>${l}</button>`).join('');
+ $('modalRoot').innerHTML=vModal();
+ main.scrollTop=top;
+}
+
+/* ---------- actions ---------- */
+function readModal(){const m=ui.modal;if(!m||!$('m-title'))return;m.title=$('m-title').value;m.time=$('m-time').value;m.duration=$('m-dur').value}
+const A={
+ tab:d=>{ui.tab=d.v;render();$('main').scrollTop=0},
+ wprev:()=>{ui.mon=addD(ui.mon,-7);render()},wnext:()=>{ui.mon=addD(ui.mon,7);render()},
+ dprev:()=>{ui.day=addD(ui.day,-1);render()},dnext:()=>{ui.day=addD(ui.day,1);render()},dtoday:()=>{ui.day=new Date();render()},
+ toggle:d=>{const key=ui.tab==='today'?ymd(monOf(ui.day)):ymd(ui.mon);const t=W(key).tasks.find(x=>x.id===d.id);if(t){t.done=!t.done;save();render()}},
+ habit:d=>{const w=W(ymd(ui.mon)),h=HABITS[+d.i];w.habits[h]=!w.habits[h];save();render()},
+ new:d=>{ui.modal={id:uid(),date:d.date,title:'',time:'18:00',duration:'60',isNew:true};render()},
+ edit:d=>{const t=getW(ymd(ui.mon)).tasks.find(x=>x.id===d.id);if(t){ui.modal={...t,duration:String(t.duration)};render()}},
+ mday:d=>{readModal();ui.modal.date=d.v;render()},
+ closeModal:()=>{ui.modal=null;render()},
+ saveTask:()=>{readModal();const m=ui.modal,t=normTime(m.time);if(!m.title.trim()||!t)return alert('Add a title and a time like 18:30.');
+  const w=W(ymd(ui.mon)),rec={id:m.id,date:m.date,title:m.title.trim(),time:t,duration:Math.max(5,parseInt(m.duration,10)||60),done:!!m.done};
+  const i=w.tasks.findIndex(x=>x.id===m.id);if(i>=0)w.tasks[i]=rec;else w.tasks.push(rec);save();ui.modal=null;render()},
+ delTask:()=>{const w=W(ymd(ui.mon));w.tasks=w.tasks.filter(x=>x.id!==ui.modal.id);save();ui.modal=null;render()},
+ ics:()=>{const w=getW(ymd(ui.mon));shareFile(`my-plan-${ymd(ui.mon)}.ics`,makeIcs(w.tasks),'text/calendar')},
+ tpl:()=>{const key=ymd(ui.mon),m=pY(key);S.template=getW(key).tasks.map(t=>({day:Math.round((pY(t.date)-m)/864e5),title:t.title,time:t.time,duration:t.duration}));save();alert('Template saved. New weeks will start from this layout.')},
+ kind:d=>{ui.kind=d.v;const v=$('e-text')?$('e-text').value:'';render();if($('e-text'))$('e-text').value=v},
+ addEntry:()=>{const t=$('e-text').value.trim();if(!t)return;S.entries.unshift({id:uid(),date:ymd(ui.day),kind:ui.kind,title:'',text:t,tags:tags(t),createdAt:Date.now()});save();render()},
+ delEntry:d=>{if(!confirm('Delete this entry?'))return;S.entries=S.entries.filter(e=>e.id!==d.id);save();render()},
+ saveGrat:()=>{const v=$('g-text').value.trim(),k=ymd(ui.day);if(v)S.gratitude[k]=v;else delete S.gratitude[k];save();alert('Saved.')},
+ filter:d=>{ui.filter=d.v;render()},toggleImp:()=>{ui.imp=!ui.imp;render()},
+ pickImp:()=>$('impFile').click(),impPaste:()=>{doImport($('paste').value);},
+ q:d=>{ui.q=+d.v;render()},
+ goal:d=>{S.goalsDone[d.k]=!S.goalsDone[d.k];save();render()},adv:d=>{S.advDone[d.k]=!S.advDone[d.k];save();render()},
+ alarm:d=>{S.settings.alarmMin=+d.v;save();render()},
+ export:()=>shareFile(`my-plan-backup-${ymd(new Date())}.json`,JSON.stringify(S),'application/json'),
+ restoreText:()=>restore($('backup').value),restoreFile:()=>$('resFile').click(),
+};
+function restore(raw){try{const j=JSON.parse(raw);if(!j||!j.weeks||!j.entries)throw 0;if(!confirm('Replace everything in the app with this backup?'))return;const d=def();S=Object.assign(d,j,{settings:Object.assign(d.settings,j.settings||{})});save();render();alert('Restored.')}catch(e){alert('That is not a valid backup.')}}
+document.addEventListener('click',e=>{const t=e.target.closest('[data-act]');if(t&&A[t.dataset.act])A[t.dataset.act](t.dataset)});
+document.addEventListener('input',e=>{if(e.target.id==='search'){ui.search=e.target.value;$('libList').innerHTML=vLibList()}});
+$('impFile').addEventListener('change',async e=>{const f=e.target.files[0];e.target.value='';if(f)doImport(await f.text())});
+$('resFile').addEventListener('change',async e=>{const f=e.target.files[0];e.target.value='';if(f)restore(await f.text())});
+
+render();
+if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().catch(()=>{});
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
+</script>
+</body>
+</html>
